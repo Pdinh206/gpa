@@ -26,12 +26,25 @@ function convertScore(score10) {
     // Exempt / Passed non-gpa scores (e.g., 12.0 for English, 21.0 for GDQP)
     return { letter: '--', gpa4: null, badgeClass: 'badge-none' };
   }
-  if (score >= 8.5) return { letter: 'A', gpa4: 4.0, badgeClass: 'badge-A' };
-  if (score >= 8.0) return { letter: 'B+', gpa4: 3.5, badgeClass: 'badge-Bplus' };
-  if (score >= 7.0) return { letter: 'B', gpa4: 3.0, badgeClass: 'badge-B' };
-  if (score >= 6.0) return { letter: 'C+', gpa4: 2.5, badgeClass: 'badge-Cplus' };
-  if (score >= 5.0) return { letter: 'C', gpa4: 2.0, badgeClass: 'badge-C' };
+  // Điểm hệ 10 được làm tròn 1 chữ số thập phân trước khi quy đổi (VD: 8.45 -> 8.5)
+  const s = Math.round(score * 10 + 1e-9) / 10;
+  if (s >= 9.5) return { letter: 'A+', gpa4: 4.0, badgeClass: 'badge-A' };
+  if (s >= 8.5) return { letter: 'A', gpa4: 4.0, badgeClass: 'badge-A' };
+  if (s >= 8.0) return { letter: 'B+', gpa4: 3.5, badgeClass: 'badge-Bplus' };
+  if (s >= 7.0) return { letter: 'B', gpa4: 3.0, badgeClass: 'badge-B' };
+  if (s >= 6.5) return { letter: 'C+', gpa4: 2.5, badgeClass: 'badge-Cplus' };
+  if (s >= 5.5) return { letter: 'C', gpa4: 2.0, badgeClass: 'badge-C' };
+  if (s >= 5.0) return { letter: 'D+', gpa4: 1.5, badgeClass: 'badge-Dplus' };
+  if (s >= PASS_SCORE) return { letter: 'D', gpa4: 1.0, badgeClass: 'badge-D' };
   return { letter: 'F', gpa4: 0.0, badgeClass: 'badge-F' };
+}
+
+// Môn thường đạt khi điểm hệ 10 >= 4.0 (D trở lên)
+const PASS_SCORE = 4.0;
+function isPassingScore(score10) {
+  if (score10 === null || score10 === undefined || score10 === '' || isNaN(score10)) return false;
+  const s = parseFloat(score10);
+  return s > 10.0 || Math.round(s * 10 + 1e-9) / 10 >= PASS_SCORE;
 }
 
 function renderStudentInfo() {
@@ -89,7 +102,7 @@ function calculateMetrics() {
   let totalPoints10 = 0;
   let totalPoints4 = 0;
   
-  let gradeCounts = { 'A': 0, 'B+': 0, 'B': 0, 'C+': 0, 'C': 0, 'F': 0 };
+  let gradeCounts = { 'A+': 0, 'A': 0, 'B+': 0, 'B': 0, 'C+': 0, 'C': 0, 'D+': 0, 'D': 0, 'F': 0 };
 
   courses.forEach(c => {
     if (!c.enabled) return;
@@ -98,8 +111,8 @@ function calculateMetrics() {
     const tc = parseFloat(c.tc) || 0;
     const score10 = (c.score10 !== null && c.score10 !== undefined && c.score10 !== '') ? parseFloat(c.score10) : null;
     
-    // Check if course is passed (score >= 5.0 or non-gpa pass > 10)
-    const isPassed = (score10 !== null && (score10 >= 5.0 || score10 > 10.0)) || c.passed;
+    // Check if course is passed (score >= 4.0 or non-gpa pass > 10)
+    const isPassed = isPassingScore(score10) || c.passed;
     if (isPassed && tc > 0) {
       totalTC_Earned += tc;
     }
@@ -176,7 +189,7 @@ function renderBlocksSidebar() {
     const tc = parseFloat(c.tc) || 0;
     if (tc > 0) {
       blockStats[b].total += tc;
-      if ((c.score10 >= 5.0 || c.score10 > 10.0 || c.passed)) {
+      if (isPassingScore(c.score10) || c.passed) {
         blockStats[b].earned += tc;
       }
     }
@@ -272,9 +285,9 @@ function renderTable() {
     } else if (filterStatus === 'high') {
       matchStatus = score !== null && score <= 10.0 && (score >= 8.5 || conv.letter === 'A' || conv.letter === 'A+');
     } else if (filterStatus === 'medium') {
-      matchStatus = score !== null && score <= 10.0 && score >= 5.0 && score < 8.5;
+      matchStatus = score !== null && score <= 10.0 && conv.gpa4 !== null && conv.gpa4 < 4.0 && conv.letter !== 'F';
     } else if (filterStatus === 'failed') {
-      matchStatus = score !== null && score < 5.0;
+      matchStatus = score !== null && conv.letter === 'F';
     } else if (filterStatus === 'unscored') {
       matchStatus = score === null;
     }
@@ -623,7 +636,9 @@ function calculateTargetGPA() {
     `;
   } else {
     let letterReq = 'A (4.0)';
-    if (neededGPA4 <= 2.0) letterReq = 'C (2.0)';
+    if (neededGPA4 <= 1.0) letterReq = 'D (1.0)';
+    else if (neededGPA4 <= 1.5) letterReq = 'D+ (1.5)';
+    else if (neededGPA4 <= 2.0) letterReq = 'C (2.0)';
     else if (neededGPA4 <= 2.5) letterReq = 'C+ (2.5)';
     else if (neededGPA4 <= 3.0) letterReq = 'B (3.0)';
     else if (neededGPA4 <= 3.5) letterReq = 'B+ (3.5)';
@@ -674,7 +689,7 @@ function submitNewCourse(e) {
     score10,
     block,
     type: 'BB',
-    passed: score10 >= 5.0,
+    passed: isPassingScore(score10),
     enabled: true
   };
 
